@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="mediadeck_bg">#26283B</color>
+    <color name="mediadeck_surface">#3D405B</color>
+    <color name="ic_launcher_background">#3D405B</color>
+</resources>

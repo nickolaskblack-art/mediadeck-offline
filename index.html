@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Media Deck</title>
+  <style>
+    :root {
+      --bg: #26283B;
+      --surface: #3D405B;
+      --surface-2: #4A4E6E;
+      --text: #F4F1DE;
+      --muted: #C7C4B4;
+      --video: #E07A5F;
+      --game: #F2CC8F;
+      --music: #81B29A;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 18px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      background: var(--surface);
+      padding: 14px 18px;
+      border-radius: 14px;
+      margin-bottom: 16px;
+    }
+    h1 { margin: 0; font-size: 20px; letter-spacing: 0.4px; }
+    .pills { display: flex; flex-wrap: wrap; gap: 8px; }
+    .pill {
+      background: var(--bg);
+      border: 1px solid var(--surface-2);
+      color: var(--text);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    .card {
+      background: var(--surface);
+      border-radius: 14px;
+      padding: 16px;
+      border: 2px solid transparent;
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.12s ease;
+    }
+    .card:hover, .card.focused {
+      transform: translateY(-2px);
+      border-color: var(--game);
+      outline: none;
+    }
+    .tag {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 3px 8px;
+      border-radius: 6px;
+      color: #1f2130;
+      margin-bottom: 8px;
+    }
+    .tag.video { background: var(--video); }
+    .tag.game { background: var(--game); }
+    .tag.music { background: var(--music); }
+    .panel {
+      background: var(--surface);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    button {
+      background: var(--game);
+      color: #1f2130;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-weight: 700;
+      cursor: pointer;
+      margin-right: 8px;
+      margin-top: 6px;
+    }
+    button.secondary {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--surface-2);
+    }
+    .apps {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .app-tile {
+      background: var(--bg);
+      border-radius: 10px;
+      padding: 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      border: 1px solid var(--surface-2);
+      font-size: 13px;
+    }
+    .app-tile img { width: 28px; height: 28px; border-radius: 6px; }
+    .muted { color: var(--muted); font-size: 13px; }
+    video { width: 100%; max-height: 360px; border-radius: 10px; background: #000; display: none; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Media Deck</h1>
+      <div class="muted" id="mode-label">Standalone Offline Test Build</div>
+    </div>
+    <div class="pills">
+      <div class="pill" id="clock-pill">--:--</div>
+      <div class="pill" id="battery-pill">Battery: --%</div>
+      <div class="pill" id="pad-pill">Controller: None</div>
+    </div>
+  </header>
+
+  <div class="grid">
+    <div class="card focusable" tabindex="0" onclick="playSampleVideo()">
+      <span class="tag video">Video</span>
+      <div><strong>Test Theater Player</strong></div>
+      <div class="muted">Play sample stream &amp; test controls</div>
+    </div>
+    <div class="card focusable" tabindex="0" onclick="openSystem('bluetooth')">
+      <span class="tag game">Controller</span>
+      <div><strong>Pair Bluetooth Pad</strong></div>
+      <div class="muted">Opens Android Bluetooth settings</div>
+    </div>
+    <div class="card focusable" tabindex="0" onclick="refreshControllers()">
+      <span class="tag music">Test Input</span>
+      <div><strong>Scan Controllers</strong></div>
+      <div class="muted" id="pad-detail">USB-C, Bluetooth &amp; Web Gamepad</div>
+    </div>
+  </div>
+
+  <div class="panel" id="video-panel" style="display:none;">
+    <strong>Theater Preview</strong>
+    <video id="video" controls playsinline></video>
+    <button class="secondary" onclick="closeVideo()">Close Player</button>
+  </div>
+
+  <div class="panel">
+    <strong>Quick Actions</strong><br />
+    <button class="focusable" onclick="openSystem('wifi')">Wi-Fi</button>
+    <button class="focusable" onclick="openSystem('settings')">Settings</button>
+    <button class="focusable" onclick="openSystem('home_chooser')">Set Home App</button>
+    <button class="focusable secondary" onclick="loadApps()">Load Installed Apps</button>
+    <div class="apps" id="apps-list"></div>
+  </div>
+
+  <script>
+    const bridge = window.MediaDeckBridge;
+
+    function updateClock() {
+      const now = new Date();
+      document.getElementById("clock-pill").textContent =
+        now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    }
+
+    function updateStatus() {
+      if (bridge && bridge.getDeviceStatus) {
+        try {
+          const s = JSON.parse(bridge.getDeviceStatus());
+          document.getElementById("battery-pill").textContent =
+            "Battery: " + (s.batteryPercent >= 0 ? s.batteryPercent + "%" : "--") +
+            (s.isCharging ? " ⚡" : "");
+          document.getElementById("mode-label").textContent =
+            "Native Launcher Active · Wi-Fi: " + (s.wifiConnected ? "Connected" : "Off");
+        } catch {}
+      }
+      refreshControllers();
+    }
+
+    function refreshControllers() {
+      let pads = [];
+      if (bridge && bridge.getConnectedControllers) {
+        try { pads = JSON.parse(bridge.getConnectedControllers()); } catch {}
+      }
+      if (!pads.length && navigator.getGamepads) {
+        pads = Array.from(navigator.getGamepads()).filter(Boolean).map(g => ({ name: g.id, connection: "browser" }));
+      }
+      const pill = document.getElementById("pad-pill");
+      const detail = document.getElementById("pad-detail");
+      if (pads.length) {
+        pill.textContent = "Controller: " + pads[0].name;
+        detail.textContent = pads.map(p => p.name + " (" + p.connection + ")").join(", ");
+      } else {
+        pill.textContent = "Controller: None";
+        detail.textContent = "Connect a USB-C or Bluetooth pad";
+      }
+    }
+
+    function openSystem(action) {
+      if (bridge && bridge.openSystemAction) {
+        bridge.openSystemAction(action);
+      } else {
+        alert("Open this APK on Android to launch " + action);
+      }
+    }
+
+    function loadApps() {
+      const container = document.getElementById("apps-list");
+      container.innerHTML = "";
+      if (!bridge || !bridge.getInstalledApps) {
+        container.innerHTML = '<div class="muted">App drawer requires the Android APK.</div>';
+        return;
+      }
+      try {
+        const apps = JSON.parse(bridge.getInstalledApps());
+        apps.slice(0, 24).forEach(app => {
+          const tile = document.createElement("div");
+          tile.className = "app-tile";
+          tile.innerHTML = (app.iconBase64 ? '<img src="' + app.iconBase64 + '" />' : '') + '<span>' + app.name + '</span>';
+          tile.onclick = () => bridge.launchApp(app.packageName);
+          container.appendChild(tile);
+        });
+      } catch (e) {
+        container.textContent = "Could not load apps.";
+      }
+    }
+
+    function playSampleVideo() {
+      const panel = document.getElementById("video-panel");
+      const video = document.getElementById("video");
+      panel.style.display = "block";
+      video.style.display = "block";
+      video.src = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4";
+      video.play().catch(() => {});
+    }
+
+    function closeVideo() {
+      const video = document.getElementById("video");
+      video.pause();
+      document.getElementById("video-panel").style.display = "none";
+    }
+
+    window.addEventListener("mediadeck:controller-status", refreshControllers);
+    window.addEventListener("gamepadconnected", refreshControllers);
+    window.addEventListener("gamepaddisconnected", refreshControllers);
+
+    updateClock();
+    updateStatus();
+    setInterval(updateClock, 15000);
+    setInterval(updateStatus, 10000);
+  </script>
+</body>
+</html>
